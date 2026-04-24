@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Widget embed demo</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+    }
+
+    .page {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .placeholder {
+      flex: 2;
+      min-width: 0;
+      background: #d9d9d9;
+      border-right: 1px solid #bfbfbf;
+    }
+
+    #widget-container {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background: #f5f5f5;
+      box-shadow: inset 0 0 0 1px #e0e0e0;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="placeholder"></div>
+    <div id="widget-container"></div>
+  </div>
+  <script type="module">
+    import { mountVectorDiagramMinimalWidget } from './vectorDiagramMinimalWidget.js';
+
+    const host = document.getElementById('widget-container');
+    mountVectorDiagramMinimalWidget(host, {
+      wideBreakpointPx: 480,
+      data: {
+        voltageU12: 6224.4,
+        voltageU23: 6199.2,
+        voltageU31: 6189.6,
+        angleUL1toUL1: 0,
+        angleUL2toUL1: 123.2,
+        angleUL3toUL1: -116.7,
+        currentL1: 234.3,
+        currentL2: 0,
+        currentL3: 234.06,
+        angleIL1: 0,
+        angleIL2: -120,
+        angleIL3: 120,
+      },
+    });
+  </script>
+</body>
+</html>
