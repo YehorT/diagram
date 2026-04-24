@@ -517,8 +517,6 @@ function renderDiagram(data, visibility, ctx, w, h) {
 
 // --- Scoped CSS (injected inside container; unique id per mount) ------------
 
-const WIDE_DEFAULT_PX = 720;
-
 function buildScopedCss(uid) {
   return `
 #${uid} {
@@ -527,33 +525,20 @@ function buildScopedCss(uid) {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 200px;
+  min-height: 0;
   min-width: 0;
   gap: 12px;
   padding: 10px;
   font-family: system-ui, -apple-system, sans-serif;
   color: #0f172a;
 }
-#${uid}.vvdmin-wide {
-  flex-direction: row;
-  align-items: stretch;
-}
 #${uid} .vvdmin-diagram-wrap {
   box-sizing: border-box;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 120px;
+  min-height: 64px;
   position: relative;
-}
-#${uid}:not(.vvdmin-wide) .vvdmin-diagram-wrap {
-  flex: 0 0 auto;
-  width: 100%;
-  aspect-ratio: 560 / 585;
-  max-height: min(70vh, 560px);
-}
-#${uid}.vvdmin-wide .vvdmin-diagram-wrap {
-  flex: 1 1 55%;
-  min-height: 0;
+  overflow: hidden;
 }
 #${uid} .vvdmin-canvas {
   display: block;
@@ -574,12 +559,9 @@ function buildScopedCss(uid) {
   border-radius: 10px;
   font-size: 0.875rem;
   line-height: 1.45;
-}
-#${uid}.vvdmin-wide .vvdmin-config {
-  flex: 0 1 min(300px, 38%);
-  max-width: 22rem;
-  align-self: stretch;
-  overflow: auto;
+  max-height: min(45%, 20rem);
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 #${uid} .vvdmin-config-title {
   margin: 0 0 0.5rem;
@@ -618,7 +600,6 @@ function buildScopedCss(uid) {
  * @typedef {Object} MinimalWidgetOptions
  * @property {Record<string, unknown>} [data]
  * @property {MinimalWidgetVisibility} [visibility]
- * @property {number} [wideBreakpointPx]
  */
 
 /**
@@ -642,8 +623,6 @@ function mountVectorDiagramMinimalWidget(container, options) {
   }
 
   const opts = options && typeof options === 'object' ? options : {};
-  let wideBreakpointPx =
-    Number(opts.wideBreakpointPx) > 0 ? Number(opts.wideBreakpointPx) : WIDE_DEFAULT_PX;
 
   const visDefaults = {
     showLineVoltages: true,
@@ -736,13 +715,7 @@ function mountVectorDiagramMinimalWidget(container, options) {
   const ac = new AbortController();
   const { signal } = ac;
 
-  function applyLayoutWideFlag() {
-    const wide = container.clientWidth >= wideBreakpointPx;
-    root.classList.toggle('vvdmin-wide', wide);
-  }
-
   function draw() {
-    applyLayoutWideFlag();
     const w = Math.max(1, Math.floor(diagramWrap.clientWidth));
     const h = Math.max(1, Math.floor(diagramWrap.clientHeight));
     if (canvas.width !== w || canvas.height !== h) {
@@ -792,9 +765,6 @@ function mountVectorDiagramMinimalWidget(container, options) {
       if (n.visibility != null && typeof n.visibility === 'object') {
         visibility = { ...visDefaults, ...visibility, ...n.visibility };
         syncCheckboxesFromState();
-      }
-      if (n.wideBreakpointPx != null && Number(n.wideBreakpointPx) > 0) {
-        wideBreakpointPx = Number(n.wideBreakpointPx);
       }
       scheduleDraw();
     },
