@@ -1,8 +1,4 @@
 /**
- * vectorDiagramMinimalWidget.js — standalone minimal vector diagram widget (SDK-style).
- *
- * Copy this single file into another project. No npm dependencies, no imports from this repo.
- * Vanilla JS + canvas. Does not modify DOM outside the provided `container`.
  *
  * Usage (ES module):
  *   import { mountVectorDiagramMinimalWidget } from './vectorDiagramMinimalWidget.js';
@@ -285,13 +281,6 @@ function renderUIPhaseShiftArcs(
   ctx.restore();
 }
 
-/**
- * @param {Record<string, unknown>} data
- * @param {Record<string, boolean|undefined>} visibility
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} w
- * @param {number} h
- */
 function renderDiagram(data, visibility, ctx, w, h) {
   const cx = w / 2;
   const cy = h / 2;
