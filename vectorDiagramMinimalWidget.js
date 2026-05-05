@@ -658,26 +658,29 @@ function mountVectorDiagramMinimalWidget(container, options) {
   const canvas = document.createElement('canvas');
   canvas.className = 'vvdmin-canvas';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Vector diagram: line voltages, phase voltages, currents');
+  canvas.setAttribute(
+    'aria-label',
+    'Векторна діаграма: лінійні напруги, фазні напруги, струми',
+  );
 
   const configEl = document.createElement('div');
   configEl.className = 'vvdmin-config';
 
   const title = document.createElement('p');
   title.className = 'vvdmin-config-title';
-  title.textContent = 'Display';
+  title.textContent = 'Налаштування';
   configEl.appendChild(title);
 
   const checks = [
-    { key: 'showLineVoltages', id: uid + '_ln', label: 'Line voltages U12, U23, U31' },
-    { key: 'showPhaseVoltages', id: uid + '_ph', label: 'Phase voltages U1, U2, U3' },
-    { key: 'showCurrents', id: uid + '_cu', label: 'Currents I1, I2, I3' },
+    { key: 'showLineVoltages', id: uid + '_ln', label: 'Лінійні напруги U12, U23, U31' },
+    { key: 'showPhaseVoltages', id: uid + '_ph', label: 'Фазні напруги U1, U2, U3' },
+    { key: 'showCurrents', id: uid + '_cu', label: 'Струми I1, I2, I3' },
     {
       key: 'showUIPhaseShiftArcs',
       id: uid + '_phi',
-      label: 'φ arcs U–I (phase shift vs. resistive)',
+      label: 'Фазовий зсув φ між U та I',
     },
-    { key: 'showLabels', id: uid + '_lb', label: 'Labels (magnitude & angle)' },
+    { key: 'showLabels', id: uid + '_lb', label: 'Підписи (модуль і кут)' },
   ];
 
   /** @type {Record<string, HTMLInputElement>} */
