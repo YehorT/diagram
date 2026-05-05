@@ -357,30 +357,29 @@ function renderDiagram(data, visibility, ctx, w, h) {
   ctx.stroke();
   ctx.restore();
 
-  const labelPad = 14;
-  const reX = cx + R + labelPad * 0.35;
-  const reY = cy + 16;
-  const imX = cx + 4;
-  const imY = cy - R - labelPad * 0.25;
   ctx.save();
-  ctx.font = '500 11px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = LABEL_AXIS;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('Re', reX, reY);
-  ctx.textBaseline = 'bottom';
-  ctx.fillText('Im', imX, imY);
-  ctx.fillStyle = LABEL_AXIS_MUTED;
+  /* Лише кутові позначки на межі сітки (Re/Im прибрано — достатньо відліку по градусах). */
+  const edgeGap = Math.max(10, R * 0.045);
+  const extraOut = Math.max(16, R * 0.06);
   ctx.font = '500 10px system-ui, -apple-system, sans-serif';
-  ctx.fillText('0°', reX, reY + 12);
+  ctx.fillStyle = LABEL_AXIS_MUTED;
+
+  const eastX = cx + R + edgeGap + extraOut;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('0°', eastX, cy);
+
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('90°', cx, cy - R - edgeGap - extraOut);
+
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText('180°', cx - R - 4, cy + 2);
+  ctx.fillText('180°', cx - R - edgeGap - extraOut, cy);
+
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText('90°', cx + 2, cy - R - 2);
   ctx.textBaseline = 'top';
-  ctx.fillText('−90°', cx + 2, cy + R + 4);
+  ctx.fillText('−90°', cx, cy + R + edgeGap + extraOut);
+
   ctx.restore();
 
   if (showLine) {
