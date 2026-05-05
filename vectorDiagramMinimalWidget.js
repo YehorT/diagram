@@ -508,24 +508,33 @@ function renderDiagram(data, visibility, ctx, w, h) {
 
 function buildScopedCss(uid) {
   return `
-#${uid} {
+/* Ізоляція від глобальних стилів сторінки (reset лише всередині віджета). */
+#${uid}, #${uid} * {
   box-sizing: border-box;
+}
+#${uid} {
   display: flex;
   flex-direction: column;
   width: 100%;
+  /* На широкій сторінці без колонок канвас розтягується на весь viewport — обмежуємо зручний розмір. */
+  max-width: min(100%, var(--vvdmin-max-width, 44rem));
+  margin-inline: auto;
+  /* У батька без висоти 100% не працює — тримаємо мінімальну висоту та зону діаграми. */
   height: 100%;
-  min-height: 0;
+  min-height: 336px;
   min-width: 0;
   gap: 12px;
   padding: 10px;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #0f172a;
+  line-height: 1.45;
+  isolation: isolate;
 }
 #${uid} .vvdmin-diagram-wrap {
-  box-sizing: border-box;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
-  min-height: 64px;
+  /* Якщо батько без висоти, flex-grow не дає зростання — лише мінімальний блок гарантує діаграму. */
+  min-height: 288px;
   position: relative;
   overflow: hidden;
 }
@@ -533,27 +542,31 @@ function buildScopedCss(uid) {
   display: block;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
   vertical-align: top;
   background: #f8fafc;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
 }
 #${uid} .vvdmin-config {
-  box-sizing: border-box;
   flex: 0 0 auto;
   min-width: 0;
+  margin: 0;
   padding: 10px 12px;
   background: #fff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   font-size: 0.875rem;
   line-height: 1.45;
-  max-height: min(45%, 20rem);
+  max-height: min(40vh, 20rem);
   overflow-y: auto;
   flex-shrink: 0;
 }
 #${uid} .vvdmin-config-title {
   margin: 0 0 0.5rem;
+  padding: 0;
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -564,14 +577,21 @@ function buildScopedCss(uid) {
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
-  margin-bottom: 0.45rem;
+  margin: 0 0 0.45rem;
 }
 #${uid} .vvdmin-config-row:last-child { margin-bottom: 0; }
-#${uid} .vvdmin-config-row input { margin-top: 0.2rem; flex-shrink: 0; }
+#${uid} .vvdmin-config-row input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  margin: 0.2rem 0 0;
+  flex-shrink: 0;
+  accent-color: #34495e;
+}
 #${uid} .vvdmin-config-row label {
   cursor: pointer;
   font-weight: 500;
   color: #334155;
+  margin: 0;
 }
 `;
 }
@@ -601,6 +621,12 @@ function buildScopedCss(uid) {
 /**
  * Mount a minimal vector diagram + visibility configurator into `container`.
  * Only mutates nodes inside `container`. Styles are scoped under a unique id inside that subtree.
+ *
+ * Корінь має мінімальну висоту й мінімальну висоту зони діаграми, тож віджет коректний
+ * без спеціальних стилів на сторінці. Максимальну ширину діаграми можна змінити:
+ * на батькові — `style="--vvdmin-max-width: 100%"` (на всю ширину контейнера) або інше значення.
+ * Якщо потрібно заповнити весь екран (100vh), задайте батьківському контейнеру явну висоту
+ * або flex: 1 у колонковому flex-батькові.
  *
  * @param {HTMLElement} container
  * @param {MinimalWidgetOptions} [options]

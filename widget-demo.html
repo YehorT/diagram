@@ -3,26 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Widget embed demo</title>
+  <title>Демо віджета</title>
   <style>
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
-
-    html,
-    body {
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-    }
-
-    body {
-      font-family: system-ui, sans-serif;
-    }
-
     .page {
       display: flex;
       width: 100%;
@@ -31,13 +13,16 @@
       overflow: hidden;
     }
 
-    .placeholder {
+    /* Контейнер поруч із діаграмою: 2/3 ширини сторінки */
+    .page-side {
       flex: 2;
       min-width: 0;
+      min-height: 0;
       background: #d9d9d9;
       border-right: 1px solid #bfbfbf;
     }
 
+    /* Колонка під віджет векторної діаграми: 1/3 ширини */
     #widget-container {
       flex: 1;
       min-width: 0;
@@ -50,7 +35,7 @@
 </head>
 <body>
   <div class="page">
-    <div class="placeholder"></div>
+    <div class="page-side" aria-hidden="true"></div>
     <div id="widget-container"></div>
   </div>
   <script type="module">
