@@ -25,14 +25,15 @@ function degToRad(degrees) {
   return (degrees * Math.PI) / 180;
 }
 
-function roundToOneDecimal(n) {
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n * 10) / 10;
-}
-
 function formatOneDecimal(n) {
   if (!Number.isFinite(n)) return '0.0';
-  return roundToOneDecimal(n).toFixed(1);
+  return (Math.round(n * 10) / 10).toFixed(1);
+}
+
+/** @param {Record<string, unknown>} d */
+function pickNum(d, key) {
+  const v = Number(d[key]);
+  return Number.isFinite(v) ? v : 0;
 }
 
 const INV_SQRT3 = 1 / Math.sqrt(3);
@@ -44,14 +45,10 @@ const LINE_TO_PHASE_ANGLE_SHIFT_DEG = -30;
  */
 function mapRawToLineVoltages(raw) {
   const d = raw && typeof raw === 'object' ? raw : {};
-  const n = (k) => {
-    const v = Number(d[k]);
-    return Number.isFinite(v) ? v : 0;
-  };
   return [
-    { key: 'U12', magnitude: n('voltageU12'), angleDeg: normalizeSignedDeg(n('angleUL1toUL1')) },
-    { key: 'U23', magnitude: n('voltageU23'), angleDeg: normalizeSignedDeg(n('angleUL2toUL1')) },
-    { key: 'U31', magnitude: n('voltageU31'), angleDeg: normalizeSignedDeg(n('angleUL3toUL1')) },
+    { key: 'U12', magnitude: pickNum(d, 'voltageU12'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleUL1toUL1')) },
+    { key: 'U23', magnitude: pickNum(d, 'voltageU23'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleUL2toUL1')) },
+    { key: 'U31', magnitude: pickNum(d, 'voltageU31'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleUL3toUL1')) },
   ];
 }
 
@@ -88,14 +85,10 @@ function mapLineToPhaseVoltages(lineVectors) {
  */
 function mapRawToCurrents(raw) {
   const d = raw && typeof raw === 'object' ? raw : {};
-  const n = (k) => {
-    const v = Number(d[k]);
-    return Number.isFinite(v) ? v : 0;
-  };
   return [
-    { key: 'I1', magnitude: n('currentL1'), angleDeg: normalizeSignedDeg(n('angleIL1')) },
-    { key: 'I2', magnitude: n('currentL2'), angleDeg: normalizeSignedDeg(n('angleIL2')) },
-    { key: 'I3', magnitude: n('currentL3'), angleDeg: normalizeSignedDeg(n('angleIL3')) },
+    { key: 'I1', magnitude: pickNum(d, 'currentL1'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleIL1')) },
+    { key: 'I2', magnitude: pickNum(d, 'currentL2'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleIL2')) },
+    { key: 'I3', magnitude: pickNum(d, 'currentL3'), angleDeg: normalizeSignedDeg(pickNum(d, 'angleIL3')) },
   ];
 }
 
@@ -107,7 +100,6 @@ const CURRENT_COLORS = ['#ca8a04', '#7c3aed', '#db2777'];
 const GRID_CIRCLE = 'rgba(148, 163, 184, 0.38)';
 const GRID_AXIS = 'rgba(100, 116, 139, 0.55)';
 const GRID_RADIAL = 'rgba(148, 163, 184, 0.22)';
-const LABEL_AXIS = 'rgba(71, 85, 105, 0.9)';
 const LABEL_AXIS_MUTED = 'rgba(100, 116, 139, 0.75)';
 
 function strokeArrow(ctx, x0, y0, x1, y1, color, lineWidth, shaftDash) {
@@ -153,6 +145,31 @@ function tipFromPolar(angleDeg, lenPx, cx, cy) {
   };
 }
 
+function maxFiniteAmongMagnitudes(vectors, fallback) {
+  let m = 0;
+  for (const v of vectors) {
+    const x = Number(v.magnitude);
+    if (Number.isFinite(x) && x > m) m = x;
+  }
+  return m <= 0 ? fallback : m;
+}
+
+/** Точка підпису біля кінця вектора: уздовж напрямку + зсув перпендикулярно. */
+function outwardLabelPoint(angleDeg, lenPx, cx, cy, alongPx, i, staggerMul, staggerBias) {
+  const rad = degToRad(normalizeSignedDeg(angleDeg));
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const x = cx + lenPx * cos;
+  const y = cy - lenPx * sin;
+  const outX = cos;
+  const outY = -sin;
+  const stagger = (i - 1) * staggerMul + staggerBias;
+  return {
+    lx: x + outX * alongPx + (-outY) * stagger,
+    ly: y + outY * alongPx + outX * stagger,
+  };
+}
+
 /** φ = ∠U − ∠I (°), (−180°, 180], як у повній діаграмі. */
 function phaseDifferenceDeg(angleUDeg, angleIDeg) {
   if (!Number.isFinite(angleUDeg) || !Number.isFinite(angleIDeg)) return 0;
@@ -183,12 +200,7 @@ function phiAccentColor(phiDegUI) {
 
 const MIN_VECTOR_PX_FOR_PHI_ARC = 2;
 
-/**
- * Пари фаза Uₙ / Iₙ для дуг φ (кут струму − кут напруги в computePhaseCurrentShiftsDeg у повній версії;
- * для дуги малюємо φ_UI = ∠U − ∠I як у renderUIPhaseShiftArcs).
- * @param {{ angleDeg: number, magnitude: number }[]} phaseVectors
- * @param {{ angleDeg: number, magnitude: number }[]} currentVectors
- */
+/** Пари Uₙ / Iₙ для дуг φ (φ_UI = ∠U − ∠I). */
 function computePhasePairsForArcs(phaseVectors, currentVectors) {
   const pv = Array.isArray(phaseVectors) ? phaseVectors : [];
   const cv = Array.isArray(currentVectors) ? currentVectors : [];
@@ -241,10 +253,8 @@ function renderUIPhaseShiftArcs(
     const lenI = magI * currentScale;
     if (lenU < MIN_VECTOR_PX_FOR_PHI_ARC || lenI < MIN_VECTOR_PX_FOR_PHI_ARC) continue;
 
-    const phiIU = normalizeSignedDeg(angleDegI - angleDegU);
-    if (Math.abs(phiIU) < 1e-4) continue;
-
     const phiUI = phaseDifferenceDeg(angleDegU, angleDegI);
+    if (Math.abs(phiUI) < 1e-4) continue;
     const radiusPx = baseR + i * stepR;
     const thetaU = canvasArcAngleFromElectricalDeg(angleDegU);
     const thetaI = canvasArcAngleFromElectricalDeg(angleDegI);
@@ -295,20 +305,8 @@ function renderDiagram(data, visibility, ctx, w, h) {
   const phaseVectors = mapLineToPhaseVoltages(lineVectors);
   const currentVectors = mapRawToCurrents(data);
 
-  let maxLine = 0;
-  for (const v of lineVectors) {
-    const m = Number(v.magnitude);
-    if (Number.isFinite(m) && m > maxLine) maxLine = m;
-  }
-  if (maxLine <= 0) maxLine = 1;
-
-  let maxCur = 0;
-  for (const v of currentVectors) {
-    const m = Number(v.magnitude);
-    if (Number.isFinite(m) && m > maxCur) maxCur = m;
-  }
-  if (maxCur <= 0) maxCur = 1;
-
+  const maxLine = maxFiniteAmongMagnitudes(lineVectors, 1);
+  const maxCur = maxFiniteAmongMagnitudes(currentVectors, 1);
   const voltageScale = (R * 0.88) / maxLine;
   const currentScale = (R * 0.62) / maxCur;
 
@@ -329,12 +327,12 @@ function renderDiagram(data, visibility, ctx, w, h) {
   }
   ctx.restore();
 
-  const step = (60 * Math.PI) / 180;
+  const radStep60 = Math.PI / 3;
   ctx.save();
   ctx.strokeStyle = GRID_RADIAL;
   ctx.lineWidth = 0.85;
   ctx.setLineDash([2, 5]);
-  for (let a = 0; a < Math.PI * 2 - 1e-6; a += step) {
+  for (let a = 0; a < Math.PI * 2 - 1e-6; a += radStep60) {
     const x2 = cx + R * Math.cos(a);
     const y2 = cy - R * Math.sin(a);
     ctx.beginPath();
@@ -437,16 +435,7 @@ function renderDiagram(data, visibility, ctx, w, h) {
       const mag = Number(v.magnitude) || 0;
       const ang = Number(v.angleDeg) || 0;
       const L = mag * voltageScale;
-      const rad = degToRad(normalizeSignedDeg(ang));
-      const x = cx + L * Math.cos(rad);
-      const y = cy - L * Math.sin(rad);
-      const outX = Math.cos(rad);
-      const outY = -Math.sin(rad);
-      const perpX = -outY;
-      const perpY = outX;
-      const stagger = (i - 1) * 14;
-      const lx = x + outX * 14 + perpX * stagger;
-      const ly = y + outY * 14 + perpY * stagger;
+      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 14, i, 14, 0);
       const label = String(v.key);
       const magStr = formatOneDecimal(mag);
       const angStr = formatOneDecimal(normalizeSignedDeg(ang));
@@ -460,16 +449,7 @@ function renderDiagram(data, visibility, ctx, w, h) {
       const mag = Number(v.magnitude) || 0;
       const ang = Number(v.angleDeg) || 0;
       const L = mag * voltageScale;
-      const rad = degToRad(normalizeSignedDeg(ang));
-      const x = cx + L * Math.cos(rad);
-      const y = cy - L * Math.sin(rad);
-      const outX = Math.cos(rad);
-      const outY = -Math.sin(rad);
-      const perpX = -outY;
-      const perpY = outX;
-      const stagger = (i - 1) * 12 - 18;
-      const lx = x + outX * 12 + perpX * stagger;
-      const ly = y + outY * 12 + perpY * stagger;
+      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 12, i, 12, -18);
       const label = String(v.key);
       const magStr = formatOneDecimal(mag);
       const angStr = formatOneDecimal(normalizeSignedDeg(ang));
@@ -484,16 +464,7 @@ function renderDiagram(data, visibility, ctx, w, h) {
       const ang = Number(v.angleDeg) || 0;
       const L = mag * currentScale;
       if (L < 1) return;
-      const rad = degToRad(normalizeSignedDeg(ang));
-      const x = cx + L * Math.cos(rad);
-      const y = cy - L * Math.sin(rad);
-      const outX = Math.cos(rad);
-      const outY = -Math.sin(rad);
-      const perpX = -outY;
-      const perpY = outX;
-      const stagger = (i - 1) * 11 + 22;
-      const lx = x + outX * 11 + perpX * stagger;
-      const ly = y + outY * 11 + perpY * stagger;
+      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 11, i, 11, 22);
       const label = String(v.key);
       const magStr = formatOneDecimal(mag);
       const angStr = formatOneDecimal(normalizeSignedDeg(ang));
@@ -751,7 +722,6 @@ function mountVectorDiagramMinimalWidget(container, options) {
   }
 
   const ro = new ResizeObserver(() => scheduleDraw());
-  ro.observe(container);
   ro.observe(diagramWrap);
 
   for (const row of checks) {
@@ -798,15 +768,7 @@ function mountVectorDiagramMinimalWidget(container, options) {
   };
 }
 
-// --- Dual export: ESM + browser global --------------------------------------
-
-if (typeof globalThis !== 'undefined') {
-  globalThis.mountVectorDiagramMinimalWidget = mountVectorDiagramMinimalWidget;
-}
-if (typeof window !== 'undefined' && window !== globalThis) {
-  window.mountVectorDiagramMinimalWidget = mountVectorDiagramMinimalWidget;
-}
-
+globalThis.mountVectorDiagramMinimalWidget = mountVectorDiagramMinimalWidget;
 export { mountVectorDiagramMinimalWidget };
 
 /*
