@@ -99,7 +99,6 @@ const PHASE_COLORS = ['rgba(185, 28, 28, 0.72)', 'rgba(21, 128, 61, 0.72)', 'rgb
 const CURRENT_COLORS = ['#ca8a04', '#7c3aed', '#db2777'];
 const GRID_CIRCLE = 'rgba(148, 163, 184, 0.38)';
 const GRID_AXIS = 'rgba(100, 116, 139, 0.55)';
-const GRID_RADIAL = 'rgba(148, 163, 184, 0.22)';
 const LABEL_AXIS_MUTED = 'rgba(100, 116, 139, 0.75)';
 
 function strokeArrow(ctx, x0, y0, x1, y1, color, lineWidth, shaftDash) {
@@ -199,6 +198,129 @@ function phiAccentColor(phiDegUI) {
 }
 
 const MIN_VECTOR_PX_FOR_PHI_ARC = 2;
+const DIAGRAM_BG = '#f8fafc';
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} w
+ * @param {number} h
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} R
+ */
+function renderPolarGrid(ctx, w, h, cx, cy, R) {
+  const circleCount = 4;
+  ctx.save();
+  ctx.strokeStyle = GRID_CIRCLE;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 5]);
+  for (let i = 1; i <= circleCount; i++) {
+    const rr = (R * i) / circleCount;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const pad = 8;
+  ctx.save();
+  ctx.strokeStyle = GRID_AXIS;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(pad, cy);
+  ctx.lineTo(w - pad, cy);
+  ctx.moveTo(cx, pad);
+  ctx.lineTo(cx, h - pad);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  /* Лише кутові позначки на межі сітки (Re/Im прибрано — достатньо відліку по градусах). */
+  const edgeGap = Math.max(10, R * 0.045);
+  const extraOut = Math.max(16, R * 0.06);
+  ctx.font = '500 10px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = LABEL_AXIS_MUTED;
+
+  const eastX = cx + R + edgeGap + extraOut;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('0°', eastX, cy);
+
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('90°', cx, cy - R - edgeGap - extraOut);
+
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('180°', cx - R - edgeGap - extraOut, cy);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('−90°', cx, cy + R + edgeGap + extraOut);
+
+  ctx.restore();
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string[]} lines
+ * @param {number} lx
+ * @param {number} ly
+ * @param {string} font
+ * @param {string} fill
+ * @param {number} lineH
+ */
+function drawLabelStack(ctx, lines, lx, ly, font, fill, lineH) {
+  ctx.save();
+  ctx.font = font;
+  ctx.fillStyle = fill;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let ty = ly - ((lines.length - 1) * lineH) / 2;
+  for (const line of lines) {
+    ctx.fillText(line, lx, ty);
+    ty += lineH;
+  }
+  ctx.restore();
+}
+
+/**
+ * @param {{ key: string, magnitude?: number, angleDeg?: number }[]} vectors
+ * @param {number} scale
+ * @param {string[]} colors
+ * @param {number} [minLenPx] — якщо задано, стрілки коротші за це значення (px) пропускаються
+ */
+function renderVectorArrows(ctx, cx, cy, vectors, scale, colors, lineWidth, shaftDash, minLenPx) {
+  const list = Array.isArray(vectors) ? vectors : [];
+  list.forEach((v, i) => {
+    const mag = Number(v.magnitude) || 0;
+    const ang = Number(v.angleDeg) || 0;
+    const L = mag * scale;
+    if (minLenPx != null && L < minLenPx) return;
+    const t = tipFromPolar(ang, L, cx, cy);
+    strokeArrow(ctx, cx, cy, t.x, t.y, colors[i % colors.length], lineWidth, shaftDash);
+  });
+}
+
+/**
+ * @param {{ alongPx: number, staggerMul: number, staggerBias: number, font: string, fill: string, lineH: number }} style
+ * @param {number} [minLenPx] — якщо задано, підписи для коротших векторів пропускаються
+ */
+function renderVectorLabelStacks(ctx, cx, cy, vectors, scale, showLab, style, minLenPx) {
+  const list = Array.isArray(vectors) ? vectors : [];
+  list.forEach((v, i) => {
+    const mag = Number(v.magnitude) || 0;
+    const ang = Number(v.angleDeg) || 0;
+    const L = mag * scale;
+    if (minLenPx != null && L < minLenPx) return;
+    const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, style.alongPx, i, style.staggerMul, style.staggerBias);
+    const label = String(v.key);
+    const magStr = formatOneDecimal(mag);
+    const angStr = formatOneDecimal(normalizeSignedDeg(ang));
+    const lines = showLab ? [label, magStr, `${angStr}°`] : [label];
+    drawLabelStack(ctx, lines, lx, ly, style.font, style.fill, style.lineH);
+  });
+}
 
 /** Пари Uₙ / Iₙ для дуг φ (φ_UI = ∠U − ∠I). */
 function computePhasePairsForArcs(phaseVectors, currentVectors) {
@@ -311,166 +433,64 @@ function renderDiagram(data, visibility, ctx, w, h) {
   const currentScale = (R * 0.62) / maxCur;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = DIAGRAM_BG;
   ctx.fillRect(0, 0, w, h);
 
-  const circleCount = 4;
-  ctx.save();
-  ctx.strokeStyle = GRID_CIRCLE;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([3, 5]);
-  for (let i = 1; i <= circleCount; i++) {
-    const rr = (R * i) / circleCount;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const radStep60 = Math.PI / 3;
-  ctx.save();
-  ctx.strokeStyle = GRID_RADIAL;
-  ctx.lineWidth = 0.85;
-  ctx.setLineDash([2, 5]);
-  for (let a = 0; a < Math.PI * 2 - 1e-6; a += radStep60) {
-    const x2 = cx + R * Math.cos(a);
-    const y2 = cy - R * Math.sin(a);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const pad = 8;
-  ctx.save();
-  ctx.strokeStyle = GRID_AXIS;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(pad, cy);
-  ctx.lineTo(w - pad, cy);
-  ctx.moveTo(cx, pad);
-  ctx.lineTo(cx, h - pad);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.save();
-  /* Лише кутові позначки на межі сітки (Re/Im прибрано — достатньо відліку по градусах). */
-  const edgeGap = Math.max(10, R * 0.045);
-  const extraOut = Math.max(16, R * 0.06);
-  ctx.font = '500 10px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = LABEL_AXIS_MUTED;
-
-  const eastX = cx + R + edgeGap + extraOut;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('0°', eastX, cy);
-
-  ctx.textBaseline = 'bottom';
-  ctx.fillText('90°', cx, cy - R - edgeGap - extraOut);
-
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('180°', cx - R - edgeGap - extraOut, cy);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText('−90°', cx, cy + R + edgeGap + extraOut);
-
-  ctx.restore();
+  renderPolarGrid(ctx, w, h, cx, cy, R);
 
   if (showLine) {
-    lineVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * voltageScale;
-      const t = tipFromPolar(ang, L, cx, cy);
-      strokeArrow(ctx, cx, cy, t.x, t.y, LINE_COLORS[i % LINE_COLORS.length], 2.5, null);
-    });
+    renderVectorArrows(ctx, cx, cy, lineVectors, voltageScale, LINE_COLORS, 2.5, null);
   }
-
   if (showPhase) {
-    phaseVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * voltageScale;
-      const t = tipFromPolar(ang, L, cx, cy);
-      strokeArrow(ctx, cx, cy, t.x, t.y, PHASE_COLORS[i % PHASE_COLORS.length], 1.35, [5, 4]);
-    });
+    renderVectorArrows(ctx, cx, cy, phaseVectors, voltageScale, PHASE_COLORS, 1.35, [5, 4]);
   }
-
   if (showCur) {
-    currentVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * currentScale;
-      if (L < 1) return;
-      const t = tipFromPolar(ang, L, cx, cy);
-      strokeArrow(ctx, cx, cy, t.x, t.y, CURRENT_COLORS[i % CURRENT_COLORS.length], 2.15, null);
-    });
+    renderVectorArrows(ctx, cx, cy, currentVectors, currentScale, CURRENT_COLORS, 2.15, null, 1);
   }
 
   const showPhiArcs = visibility.showUIPhaseShiftArcs !== false;
   if (showPhiArcs && showPhase && showCur) {
-    renderUIPhaseShiftArcs(ctx, cx, cy, R, voltageScale, currentScale, '#f8fafc', phaseVectors, currentVectors);
+    renderUIPhaseShiftArcs(ctx, cx, cy, R, voltageScale, currentScale, DIAGRAM_BG, phaseVectors, currentVectors);
   }
-
-  const drawLabelStack = (lines, lx, ly, font, fill, lineH) => {
-    ctx.save();
-    ctx.font = font;
-    ctx.fillStyle = fill;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    let ty = ly - ((lines.length - 1) * lineH) / 2;
-    for (const line of lines) {
-      ctx.fillText(line, lx, ty);
-      ty += lineH;
-    }
-    ctx.restore();
-  };
 
   if (showLine) {
-    lineVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * voltageScale;
-      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 14, i, 14, 0);
-      const label = String(v.key);
-      const magStr = formatOneDecimal(mag);
-      const angStr = formatOneDecimal(normalizeSignedDeg(ang));
-      const lines = showLab ? [label, magStr, `${angStr}°`] : [label];
-      drawLabelStack(lines, lx, ly, '600 12px system-ui, sans-serif', '#0f172a', 15);
+    renderVectorLabelStacks(ctx, cx, cy, lineVectors, voltageScale, showLab, {
+      alongPx: 14,
+      staggerMul: 14,
+      staggerBias: 0,
+      font: '600 12px system-ui, sans-serif',
+      fill: '#0f172a',
+      lineH: 15,
     });
   }
-
   if (showPhase) {
-    phaseVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * voltageScale;
-      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 12, i, 12, -18);
-      const label = String(v.key);
-      const magStr = formatOneDecimal(mag);
-      const angStr = formatOneDecimal(normalizeSignedDeg(ang));
-      const lines = showLab ? [label, magStr, `${angStr}°`] : [label];
-      drawLabelStack(lines, lx, ly, '600 11px system-ui, sans-serif', 'rgba(51, 65, 85, 0.92)', 14);
+    renderVectorLabelStacks(ctx, cx, cy, phaseVectors, voltageScale, showLab, {
+      alongPx: 12,
+      staggerMul: 12,
+      staggerBias: -18,
+      font: '600 11px system-ui, sans-serif',
+      fill: 'rgba(51, 65, 85, 0.92)',
+      lineH: 14,
     });
   }
-
   if (showCur) {
-    currentVectors.forEach((v, i) => {
-      const mag = Number(v.magnitude) || 0;
-      const ang = Number(v.angleDeg) || 0;
-      const L = mag * currentScale;
-      if (L < 1) return;
-      const { lx, ly } = outwardLabelPoint(ang, L, cx, cy, 11, i, 11, 22);
-      const label = String(v.key);
-      const magStr = formatOneDecimal(mag);
-      const angStr = formatOneDecimal(normalizeSignedDeg(ang));
-      const lines = showLab ? [label, magStr, `${angStr}°`] : [label];
-      drawLabelStack(lines, lx, ly, '600 10.5px system-ui, sans-serif', '#4c1d95', 13);
-    });
+    renderVectorLabelStacks(
+      ctx,
+      cx,
+      cy,
+      currentVectors,
+      currentScale,
+      showLab,
+      {
+        alongPx: 11,
+        staggerMul: 11,
+        staggerBias: 22,
+        font: '600 10.5px system-ui, sans-serif',
+        fill: '#4c1d95',
+        lineH: 13,
+      },
+      1,
+    );
   }
 }
 
